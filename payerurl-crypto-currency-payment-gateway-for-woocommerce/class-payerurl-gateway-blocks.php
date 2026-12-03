@@ -2,6 +2,8 @@
 
 use Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType;
 
+if (!defined('ABSPATH')) exit;
+
 if (!class_exists('WC_Gateway_Payerurl_Blocks_Support')) {
     final class WC_Gateway_Payerurl_Blocks_Support extends AbstractPaymentMethodType
     {
@@ -26,7 +28,7 @@ if (!class_exists('WC_Gateway_Payerurl_Blocks_Support')) {
                 ? require $script_asset_path
                 : array(
                     'dependencies' => array(),
-                    'version'      => '1.2.0',
+                    'version'      => PAYERURL_VERSION,
                 );
 
             wp_register_script(
@@ -40,7 +42,7 @@ if (!class_exists('WC_Gateway_Payerurl_Blocks_Support')) {
             if (function_exists('wp_set_script_translations')) {
                 wp_set_script_translations(
                     'wc-payerurl-payments-blocks',
-                    'ABC-crypto-currency-payment-gateway-for-wooCommerce',
+                    'payerurl-crypto-currency-payment-gateway-for-woocommerce',
                     PAYERURL_DIR . '/languages/'
                 );
             }
@@ -48,18 +50,16 @@ if (!class_exists('WC_Gateway_Payerurl_Blocks_Support')) {
             return array('wc-payerurl-payments-blocks');
         }
 
-
         public function get_payment_method_data()
         {
             return [
-                'title'       => $this->get_setting('title', 'Crypto Payment via PayerURL'),
-                'description' => $this->get_setting('description', 'Pay securely with cryptocurrency.'),
+                'title'       => $this->get_setting('title', __('Crypto Payment via PayerURL', 'payerurl-crypto-currency-payment-gateway-for-woocommerce')),
+                'description' => $this->get_setting('description', __('Pay securely with cryptocurrency.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce')),
                 'supports'    => array_filter($this->gateway->supports, [$this->gateway, 'supports']),
             ];
         }
 
-
-        protected  function get_setting($key, $default = '')
+        public function get_setting($key, $default = '')
         {
             return isset($this->settings[$key]) ? $this->settings[$key] : $default;
         }

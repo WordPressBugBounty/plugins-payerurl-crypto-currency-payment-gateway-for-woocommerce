@@ -1,19 +1,18 @@
 === ABC Crypto Checkout ===
-Contributors: Payerurl team
-Donate link:
-Tags: Binance, Visa crypto payment, Bitcoin,WooCommerce crypto,USDC,USDT, Ethereum, crypto payment gateway,  Coinbase,   cryptocurrency checkout, buy crypto with credit card
+Contributors: muhitmonsur
+Tags: Bitcoin, WooCommerce crypto, USDC, crypto payment gateway, Binance payment
 Requires at least: 5.0
-Tested up to: 7.0.4
+Tested up to: 7.1.5
 Requires PHP: 7.0
-Stable tag: 1.8.9
+Stable tag: 1.9.1
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
-
-
-ABC Crypto Checkout is a powerful cryptocurrency payment gateway for WooCommerce that lets you accept Bitcoin, Ethereum, USDT, USDC, Binance Pay, and 10+ cryptocurrencies directly into your own wallet. Customers can also pay with Visa, Mastercard, credit card, or bank transfer — auto-converted to crypto at checkout. No intermediaries, no KYC required. Now featuring XPUB-powered unlimited wallet rotation for high-volume merchants.
+Accept Bitcoin, Ethereum, USDT, USDC and Binance Pay in WooCommerce, paid directly into your own crypto wallet. No intermediaries, no KYC.
 
 == Description ==
+
+ABC Crypto Checkout is a powerful cryptocurrency payment gateway for WooCommerce that lets you accept Bitcoin, Ethereum, USDT, USDC, Binance Pay, and 10+ cryptocurrencies directly into your own wallet. Customers can also pay with Visa, Mastercard, credit card, or bank transfer — auto-converted to crypto at checkout. No intermediaries, no KYC required. Now featuring XPUB-powered unlimited wallet rotation for high-volume merchants.
 
 [Live Demo](https://plugin.payerurl.com/shop/) | [Setup Video](https://payerurl.com/payerurl-woocommerce-plugin-for-merchant-integration/)
 
@@ -91,12 +90,17 @@ ABC Crypto Checkout converts any fiat currency (USD, EUR, GBP, JPY, CAD, AUD, an
 🔸 **Live Exchange Rate** — Real-time crypto/fiat conversion at checkout
 🔸 **Buy Crypto with Card or Bank** — Customers can pay via Visa, Mastercard, credit/debit card, or bank transfer; auto-converted to crypto for the merchant
 🔸 **Easy API Key Setup** — One-click credential check and save
+🔸 **Credential Change Alerts** — Site administrators get an email whenever the API keys are changed, and the merchant is also alerted at the email registered in their Payerurl account (also when "Test Credentials" is used)
 🔸 **24/7 Support** via Telegram: [https://t.me/Payerurl](https://t.me/Payerurl)
 🔸 **Tested with WooCommerce 6.9.4 and above**
 
 
 ### SUPPORTED E-COMMERCE PLATFORMS ###
 WooCommerce, OpenCart, PHP, Python, Node.js, Dhru Fusion, Laravel
+
+
+### SECURITY ###
+Found a security issue? Please report it privately to **mmadilynbalistreri@gmail.com** instead of posting it publicly. We aim to respond within 48 hours and will credit reporters in the changelog.
 
 
 ### ABOUT PAYERURL ###
@@ -110,12 +114,41 @@ WooCommerce, OpenCart, PHP, Python, Node.js, Dhru Fusion, Laravel
 * Go to Dashboard >> Get API Credentials >> Click Generate
 * Navigate to WooCommerce » Settings » Payments
 * Enable "ABC Crypto Checkout" and save, then go to Payerurl settings
-* Paste your Secret Key and Public Key, click "Check Credentials" and save
+* Paste your Secret Key and Public Key, click "Test Credentials" and save
 * (Optional) Add your XPUB key in the wallet settings for unlimited address rotation
 * Your customers can now pay with Bitcoin, Ethereum, USDT, USDC, Binance Pay, and more
 
 
+== External services ==
+
+This plugin connects to the Payerurl API (https://api-v2.payerurl.com), a service run by Payerurl, which is required for the plugin to work.
+
+**1. Creating a payment** — when a customer chooses this payment method at checkout, the plugin sends the order details to Payerurl so the payment page can be created: order ID, order key, amount, currency, customer first name, last name and email, item names, quantities and prices, and the return / cancel / notification URLs of your store.
+
+**2. Testing API credentials** — when the "Test Credentials" button is clicked, the plugin sends the public key and a signature made with the secret key to verify them. The secret key itself is never sent.
+
+**3. Security notifications** — when the API keys are changed in the plugin settings, or the "Test Credentials" button is used, the plugin sends a security notification to Payerurl so the merchant is emailed at the address registered in their Payerurl account. It contains: the public key, the site name and URL, what changed or was tested, the WordPress display name and username of the person who made the change, their IP address and browser, and the time. The secret key is never sent.
+
+**4. Payment confirmation** — Payerurl sends the payment result back to your store's notification URL (`/wc-api/wc_payerurl`), signed with your API keys.
+
+* Payerurl terms of service: https://payerurl.com/terms
+* Payerurl privacy policy: https://payerurl.com/privacy-policy
+
+
 == Changelog ==
+= 1.9.0 =
+Security:
+# Fixed: Thanks to Naoki Kawahigashi (via WPScan) for reporting this issue. The payment callback now rejects all requests unless both the public and secret API keys are configured. Previously, unauthenticated requests could alter WooCommerce order statuses on stores where the keys had never been saved.
+# The payment callback now only updates orders placed with this payment method.
+# Orders can only be completed or cancelled while they are still awaiting payment; paid orders can no longer be cancelled through the callback.
+# The payment method is hidden at checkout until the API keys are configured.
+Added:
+# Email alert to site administrators whenever the API credentials are changed.
+# The merchant is also alerted at the email registered in their Payerurl account when the API keys are changed or the "Test Credentials" button is used (rate limited to one alert every 6 hours).
+# Results of the credential-change notification are written to WooCommerce → Status → Logs (source: payerurl).
+Fixed:
+# "Pay later" setting is now applied correctly.
+
 = 1.8.9 =
 Added:
 # checkout page icon change
@@ -146,7 +179,7 @@ Added:
 # Available in 5 languages: English, Spanish, Russian, Arabic, and Portuguese.
 # We’ve expanded our payment methods! You can now buy crypto easily using Visa, Mastercard, or any credit/debit card.
 
-1.8.2
+= 1.8.2 =
 Added:
 # XPUB (Extended Public Key) wallet integration for unlimited address for all coin.
 
@@ -344,6 +377,9 @@ Added:
 
 
 == Upgrade Notice ==
+
+= 1.9.0 =
+Security release. Fixes a payment callback issue that could allow unauthenticated order status changes on stores without saved API keys, and adds credential-change alerts. Please update immediately.
 
 = 1.8.1 =
 Added:

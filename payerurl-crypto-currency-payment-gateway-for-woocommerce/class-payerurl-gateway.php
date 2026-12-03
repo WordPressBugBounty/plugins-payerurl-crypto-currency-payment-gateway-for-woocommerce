@@ -32,7 +32,7 @@ if (!class_exists("WC_Payerurl")) {
             $this->has_fields = false;
             $this->title = $this->get_option('title');
             $this->description = $this->get_option('description');
-            $this->order_button_text = __('Proceed to Payerurl', 'ABC-crypto-currency-payment-gateway-for-wooCommerce');
+            $this->order_button_text = __('Proceed to Payerurl', 'payerurl-crypto-currency-payment-gateway-for-woocommerce');
             $this->supports = array(
                 'products',
                 'subscriptions',
@@ -48,8 +48,8 @@ if (!class_exists("WC_Payerurl")) {
             $this->init_settings();
 
             $this->enable_log                  = $this->get_option('enable_log', false);
-            $this->payerurl_public_key         = sanitize_text_field($this->get_option('payerurl_public_key', ''));
-            $this->payerurl_secret_key         = sanitize_text_field($this->get_option('payerurl_secret_key', ''));
+            $this->payerurl_public_key         = trim(sanitize_text_field((string) $this->get_option('payerurl_public_key', '')));
+            $this->payerurl_secret_key         = trim(sanitize_text_field((string) $this->get_option('payerurl_secret_key', '')));
             $this->enable_pay_later            = $this->get_option('enable_pay_later', 'no');
             $this->enable_fee_cart             = $this->get_option('enable_fee_cart', 'no');
             $this->payerurl_fee_title          = $this->get_option('payerurl_fee_title', '');
@@ -72,6 +72,27 @@ if (!class_exists("WC_Payerurl")) {
 
             add_action('woocommerce_api_wc_payerurl', array($this, 'payerurl_response'));
             add_filter('woocommerce_payment_complete_order_status', array($this, 'payment_complete_order_status'), 99, 1);
+        }
+
+        /**
+         * SECURITY: true only when BOTH API keys are saved.
+         * With empty keys anyone could compute a valid HMAC signature,
+         * so nothing may be trusted or signed until the merchant saves them.
+         */
+        private function has_api_credentials()
+        {
+            return $this->payerurl_public_key !== '' && $this->payerurl_secret_key !== '';
+        }
+
+        /**
+         * Hide the gateway at checkout until the API keys are configured.
+         */
+        public function is_available()
+        {
+            if (!$this->has_api_credentials()) {
+                return false;
+            }
+            return parent::is_available();
         }
 
         public function init_form_fields()
@@ -146,6 +167,15 @@ if (!class_exists("WC_Payerurl")) {
 
         public function process_payment($order_id)
         {
+            // SECURITY: never sign a request with empty credentials
+            if (!$this->has_api_credentials()) {
+                wc_add_notice(
+                    __('This payment method is not configured yet. Please choose another payment method.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
+                    'error'
+                );
+                return array('result' => 'error', 'redirect' => wc_get_checkout_url());
+            }
+
             $reqBody   = $this->getRequestBody($order_id);
             $signature = $this->generateSignature($reqBody, $this->payerurl_secret_key);
             $authStr   = $this->getAuthStr($signature, $this->payerurl_public_key);
@@ -173,7 +203,7 @@ if (!class_exists("WC_Payerurl")) {
 
             if (is_wp_error($response)) {
                 wc_add_notice(
-                    __('An error occurred, We were unable to process your order, please try again.', 'ABC-crypto-currency-payment-gateway-for-wooCommerce'),
+                    __('An error occurred, We were unable to process your order, please try again.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
                     'error'
                 );
                 return $result;
@@ -183,7 +213,7 @@ if (!class_exists("WC_Payerurl")) {
 
             if (wp_remote_retrieve_response_code($response) !== 200) {
                 wc_add_notice(
-                    __('An error occurred, please try again.', 'ABC-crypto-currency-payment-gateway-for-wooCommerce'),
+                    __('An error occurred, please try again.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
                     'error'
                 );
                 return $result;
@@ -197,7 +227,7 @@ if (!class_exists("WC_Payerurl")) {
                 WC()->cart->empty_cart();
             } else {
                 wc_add_notice(
-                    __('An error occurred, We were unable to process your order, please contact us', 'ABC-crypto-currency-payment-gateway-for-wooCommerce'),
+                    __('An error occurred, We were unable to process your order, please contact us', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
                     'error'
                 );
             }
@@ -222,9 +252,20 @@ if (!class_exists("WC_Payerurl")) {
 
             $order = $response['order'];
 
-            // ── FIX: Replay attack protection — reject already-paid orders ──
+            // ── Replay protection — reject already-paid orders ──
             if ($order->is_paid()) {
                 return wp_send_json(['status' => 2050, 'message' => 'Order already paid']);
+            }
+
+            // SECURITY: only act on orders that are still waiting for payment
+            if (!$order->has_status(array('pending', 'on-hold', 'failed'))) {
+                return wp_send_json(['status' => 2050, 'message' => 'Order is not awaiting payment']);
+            }
+
+            // Payment cancelled (moved here from isResponseValid, after every check has passed)
+            if ($input['status_code'] === 20000) {
+                $order->update_status('cancelled', __('Payment cancelled via Payerurl callback.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'));
+                return wp_send_json(['status' => 20000, 'message' => 'Payment cancelled']);
             }
 
             $api_hash_link = 'https://dash.payerurl.com/payment/' . sanitize_text_field($input['transaction_id']);
@@ -251,7 +292,7 @@ if (!class_exists("WC_Payerurl")) {
             );
 
             // ── FIX: Pay-later path now enforces the same 90% amount threshold ──
-            if ($this->enable_pay_later == 1 && $input['status_code'] === 200) {
+            if (($this->enable_pay_later === 'yes' || $this->enable_pay_later == 1) && $input['status_code'] === 200) {
                 if ($input['confirm_rcv_amnt'] >= ($order->get_total() * 0.9)) {
                     $order->payment_complete($input['transaction_id']);
                     return wp_send_json(['status' => 2040, 'message' => '[Pay later] Order updated successfully']);
@@ -310,6 +351,12 @@ if (!class_exists("WC_Payerurl")) {
 
         private function isResponseValid($headers, $input)
         {
+            // SECURITY FIX: reject every callback while either API key is not configured.
+            // An empty secret key would let anyone forge a valid signature.
+            if (!$this->has_api_credentials()) {
+                return ['status' => 2030, 'message' => 'Payment gateway is not configured'];
+            }
+
             if (!isset($input['order_id']) || empty($input['order_id']))
                 return ['status' => 2050, 'message' => 'Order ID not found'];
 
@@ -326,7 +373,7 @@ if (!class_exists("WC_Payerurl")) {
             }
             [$auth, $resSignature] = $authData;
 
-            if ($this->payerurl_public_key !== $auth)
+            if ((string) $auth === '' || !hash_equals($this->payerurl_public_key, (string) $auth))
                 return ['status' => 2030, 'message' => 'Public key doesn\'t match'];
 
             $signature = $this->generateSignature($input, $this->payerurl_secret_key);
@@ -335,13 +382,13 @@ if (!class_exists("WC_Payerurl")) {
                 return ['status' => 2030, 'message' => 'Signature doesn\'t match'];
             }
 
-            $order = wc_get_order($input['order_id']);
-            if (is_null($order) || $order === false)
+            $order = wc_get_order(absint($input['order_id']));
+            if (!$order)
                 return ['status' => 2050, 'message' => 'Order not found'];
 
-            if ($input['status_code'] === 20000) {
-                $order->update_status('cancelled');
-                return ['status' => 20000, 'message' => 'Payment cancelled'];
+            // SECURITY FIX: only orders placed with THIS gateway may be changed by its callback
+            if ($order->get_payment_method() !== $this->id) {
+                return ['status' => 2050, 'message' => 'Order was not placed with this payment method'];
             }
 
             return ['order' => $order];
@@ -449,8 +496,17 @@ if (!class_exists("WC_Payerurl")) {
             ];
         }
 
+        /**
+         * Reads one field of the Payerurl payment callback (webhook).
+         *
+         * This is a server-to-server request from Payerurl, not a form in the browser,
+         * so a WordPress nonce cannot exist here. The request is authenticated instead
+         * by the HMAC-SHA256 signature and public key in the Authorization header,
+         * checked in isResponseValid() before any order is changed.
+         */
         private function getDataFromResponse($key, $default = '')
         {
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Webhook from Payerurl; verified by HMAC signature in isResponseValid().
             return isset($_POST[$key]) ? sanitize_text_field(wp_unslash($_POST[$key])) : $default;
         }
 
@@ -467,13 +523,13 @@ if (!class_exists("WC_Payerurl")) {
             // ── Verify capability ──────────────────────────────────────
             if (!current_user_can('manage_woocommerce')) {
                 return wp_send_json_error([
-                    'message' => __('You do not have permission to perform this action.', 'ABC-crypto-currency-payment-gateway-for-wooCommerce'),
+                    'message' => __('You do not have permission to perform this action.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
                 ], 403);
             }
 
             if (empty($_POST['app_key']) || empty($_POST['secret_key'])) {
                 return wp_send_json_error([
-                    'message' => __('Add the public and secret key', 'ABC-crypto-currency-payment-gateway-for-wooCommerce'),
+                    'message' => __('Add the public and secret key', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
                 ], 400);
             }
 
@@ -505,7 +561,7 @@ if (!class_exists("WC_Payerurl")) {
 
             if (is_wp_error($response)) {
                 return wp_send_json_error([
-                    'message' => __('Server error', 'ABC-crypto-currency-payment-gateway-for-wooCommerce'),
+                    'message' => __('Server error', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
                 ], 500);
             }
 
