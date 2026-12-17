@@ -4,7 +4,7 @@ Tags: Bitcoin, WooCommerce crypto, USDC, crypto payment gateway, Binance payment
 Requires at least: 5.0
 Tested up to: 7.1.5
 Requires PHP: 7.0
-Stable tag: 1.9.1
+Stable tag: 1.9.2
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -136,6 +136,11 @@ This plugin connects to the Payerurl API (https://api-v2.payerurl.com), a servic
 
 
 == Changelog ==
+= 1.9.2 =
+Security:
+# The "order status after payment" setting now only changes orders paid with this payment method. Previously it also changed the status of orders paid with other gateways (Stripe, PayPal, Cash on delivery, etc.).
+# The payment callback now checks that the paid currency matches the order currency, and that the paid amount is a valid number. Otherwise the order is put on hold with a note for manual review.
+
 = 1.9.0 =
 Security:
 # Fixed: Thanks to Naoki Kawahigashi (via WPScan) for reporting this issue. The payment callback now rejects all requests unless both the public and secret API keys are configured. Previously, unauthenticated requests could alter WooCommerce order statuses on stores where the keys had never been saved.
@@ -377,6 +382,9 @@ Added:
 
 
 == Upgrade Notice ==
+
+= 1.9.2 =
+Security release. The after-payment order status now applies only to this gateway's orders, and payment callbacks are checked for the correct currency and a valid amount.
 
 = 1.9.0 =
 Security release. Fixes a payment callback issue that could allow unauthenticated order status changes on stores without saved API keys, and adds credential-change alerts. Please update immediately.

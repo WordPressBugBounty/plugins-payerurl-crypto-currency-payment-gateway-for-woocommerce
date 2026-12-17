@@ -6,7 +6,7 @@
  * Author: payerurl team
  * Author URI: https://payerurl.com
  * Description: ABC Crypto Checkout is a WooCommerce cryptocurrency payment gateway that lets merchants accept Bitcoin (BTC), Ethereum (ETH), USDT TRC20, USDT ERC20, USDT BEP20, USDC ERC20, USDC BEP20, and Binance Pay — directly into their own crypto wallet. No intermediaries, no KYC, instant settlement.
- * Version:1.9.1
+ * Version:1.9.2
  * License: GPLv3
  * License URI: http://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain: payerurl-crypto-currency-payment-gateway-for-woocommerce
@@ -23,7 +23,7 @@ if (!defined('WPINC')) die("Direct Access Not Allowed");
 if (!class_exists('Payerurl')) {
     final class Payerurl
     {
-        const version = "1.9.1";
+        const version = "1.9.2";
         protected static $_instance = NULL;
         private $valid_currencies = [];
 

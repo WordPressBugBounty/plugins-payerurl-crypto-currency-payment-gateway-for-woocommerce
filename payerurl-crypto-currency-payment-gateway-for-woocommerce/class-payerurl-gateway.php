@@ -71,7 +71,7 @@ if (!class_exists("WC_Payerurl")) {
             }
 
             add_action('woocommerce_api_wc_payerurl', array($this, 'payerurl_response'));
-            add_filter('woocommerce_payment_complete_order_status', array($this, 'payment_complete_order_status'), 99, 1);
+            add_filter('woocommerce_payment_complete_order_status', array($this, 'payment_complete_order_status'), 99, 3);
         }
 
         /**
@@ -105,12 +105,26 @@ if (!class_exists("WC_Payerurl")) {
             return parent::process_admin_options();
         }
 
-        public function payment_complete_order_status($status)
+        /**
+         * SECURITY FIX: only change the status of orders paid with THIS gateway.
+         * Orders from other payment methods (Stripe, PayPal, COD, ...) keep the
+         * status WooCommerce or their own gateway chose.
+         */
+        public function payment_complete_order_status($status, $order_id = 0, $order = null)
         {
-            if (!empty($this->after_payment_order_status)) {
-                $status = str_replace('wc-', '', $this->after_payment_order_status);
+            if (!($order instanceof WC_Order)) {
+                $order = $order_id ? wc_get_order($order_id) : false;
             }
-            return $status;
+            if (!$order || $order->get_payment_method() !== $this->id) {
+                return $status;
+            }
+
+            $wanted = (string) $this->after_payment_order_status;
+            if ($wanted === '' || !array_key_exists($wanted, wc_get_order_statuses())) {
+                return $status;
+            }
+
+            return str_replace('wc-', '', $wanted);
         }
 
         public function add_payerurl_fee($cart)
@@ -291,9 +305,38 @@ if (!class_exists("WC_Payerurl")) {
                 true
             );
 
+            // SECURITY FIX: the paid currency must match the order currency,
+            // and the paid amount must be a real positive number.
+            $paid_currency  = strtoupper(trim((string) $input['confirm_rcv_amnt_curr']));
+            $order_currency = strtoupper((string) $order->get_currency());
+            $paid_amount    = is_numeric($input['confirm_rcv_amnt']) ? (float) $input['confirm_rcv_amnt'] : 0.0;
+            $coin_amount    = is_numeric($input['coin_rcv_amnt']) ? (float) $input['coin_rcv_amnt'] : 0.0;
+            $min_amount     = (float) $order->get_total() * 0.9;
+
+            if ($input['status_code'] === 200 && ($paid_currency === '' || $paid_currency !== $order_currency)) {
+                $order->update_status(
+                    'on-hold',
+                    sprintf(
+                        /* translators: 1: currency sent by Payerurl, 2: order currency */
+                        __('Payerurl callback currency (%1$s) does not match the order currency (%2$s). Please check the payment manually.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce'),
+                        $paid_currency !== '' ? $paid_currency : '-',
+                        $order_currency
+                    )
+                );
+                return wp_send_json(['status' => 2050, 'message' => 'Currency does not match the order currency']);
+            }
+
+            if ($input['status_code'] === 200 && $paid_amount <= 0) {
+                $order->update_status(
+                    'on-hold',
+                    __('Payerurl callback has an invalid paid amount. Please check the payment manually.', 'payerurl-crypto-currency-payment-gateway-for-woocommerce')
+                );
+                return wp_send_json(['status' => 2050, 'message' => 'Invalid paid amount']);
+            }
+
             // ── FIX: Pay-later path now enforces the same 90% amount threshold ──
             if (($this->enable_pay_later === 'yes' || $this->enable_pay_later == 1) && $input['status_code'] === 200) {
-                if ($input['confirm_rcv_amnt'] >= ($order->get_total() * 0.9)) {
+                if ($paid_amount >= $min_amount) {
                     $order->payment_complete($input['transaction_id']);
                     return wp_send_json(['status' => 2040, 'message' => '[Pay later] Order updated successfully']);
                 }
@@ -302,8 +345,8 @@ if (!class_exists("WC_Payerurl")) {
             // Allow at least 90% payment
             if (
                 $input['status_code'] === 200 &&
-                $input['coin_rcv_amnt'] != 0 &&
-                $input['confirm_rcv_amnt'] >= ($order->get_total() * 0.9)
+                $coin_amount > 0 &&
+                $paid_amount >= $min_amount
             ) {
                 $order->payment_complete($input['transaction_id']);
                 return wp_send_json(['status' => 2040, 'message' => 'Order updated successfully']);
